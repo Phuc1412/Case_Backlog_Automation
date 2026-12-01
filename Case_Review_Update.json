@@ -3,7 +3,7 @@
   "type": "OpenApiConnectionWebhook",
   "inputs": {
     "parameters": {
-      "form_id": "v4j5cvGGr0GRqy180BHbR2k4hHUjf4NJte2_eSltu4VUMUxGWlEzUDZYNzVNUE85QVNWTkRYUzNVVy4u"
+      "form_id": "<form_id>"
     },
     "host": {
       "apiId": "/providers/Microsoft.PowerApps/apis/shared_microsoftforms",
@@ -19,7 +19,7 @@
   "type": "OpenApiConnection",
   "inputs": {
     "parameters": {
-      "form_id": "v4j5cvGGr0GRqy180BHbR2k4hHUjf4NJte2_eSltu4VUMUxGWlEzUDZYNzVNUE85QVNWTkRYUzNVVy4u",
+      "form_id": "<form_id>",
       "response_id": "@triggerOutputs()?['body/resourceData/responseId']"
     },
     "host": {

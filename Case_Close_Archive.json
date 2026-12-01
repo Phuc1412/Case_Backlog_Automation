@@ -3,8 +3,7 @@
   "type": "OpenApiConnectionNotification",
   "inputs": {
     "parameters": {
-      "from": "<bot email>",
-      "subjectFilter": "<email subject>",
+      "from": "<team members' email>",
       "folderPath": "<inbox folder>"
     },
     "host": {
