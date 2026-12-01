@@ -1,0 +1,108 @@
+#Scheduled trigger
+{
+  "type": "Recurrence",
+  "recurrence": {
+    "frequency": "Day",
+    "interval": "1",
+    "startTime": "<start time>",
+    "timeZone": "<time zone"
+  }
+}
+
+#List all current backlog records
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "source": "<source location>",
+      "drive": "<drive name>",
+      "file": "<sheet name>",
+      "table": "<table name>",
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+      "connection": "shared_excelonlinebusiness",
+      "operationId": "GetItems"
+    }
+  },
+  "runAfter": {}
+}
+
+#Loop checking and couting case age per day
+{
+  "type": "Foreach",
+  "foreach": "@outputs('List_rows_present_in_a_table')?['body/value']",
+  "actions": {
+    "Update_a_row": {
+      "type": "OpenApiConnection",
+      "inputs": {
+        "parameters": {
+          "source": "<source location>",
+          "drive": "<drive name>",
+          "file": "<sheet name>",
+          "table": "<table name>",
+          "idColumn": "Case ID",
+          "id": "@items('For_each')?['Case ID']",
+          "item/Case Age": "@add(int(coalesce(items('For_each')?['Case Age'], 0)), 1)"
+        },
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+          "connection": "shared_excelonlinebusiness",
+          "operationId": "PatchItem"
+        }
+      }
+    }
+  },
+  "runAfter": {
+    "List_rows_present_in_a_table": [
+      "Succeeded"
+    ]
+  }
+}
+
+#Send out reminder over email after 7 days from the last review
+{
+  "type": "Foreach",
+  "foreach": "@outputs('List_rows_present_in_a_table')?['body/value']",
+  "actions": {
+    "Condition": {
+      "type": "If",
+      "expression": {
+        "and": [
+          {
+            "equals": [
+              "@formatDateTime(addDays('1899-12-30',int(first(split(string(item()?['Review Date']), '.')))),'yyyy-MM-dd')",
+              "@formatDateTime(addDays(addHours(utcNow(), 7), -7), 'yyyy-MM-dd')"
+            ]
+          }
+        ]
+      },
+      "actions": {
+        "Send_an_email_(V2)": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "parameters": {
+              "emailMessage/To": "<reviewer email>",
+              "emailMessage/Subject": "Case Review Reminder | @{items('Apply_to_each')?['Case ID']}",
+              "emailMessage/Body": "<email body + review form>",
+              "emailMessage/Importance": "Normal"
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+              "connection": "shared_office365",
+              "operationId": "SendEmailV2"
+            }
+          }
+        }
+      },
+      "else": {
+        "actions": {}
+      }
+    }
+  },
+  "runAfter": {
+    "For_each": [
+      "Succeeded"
+    ]
+  }
+}

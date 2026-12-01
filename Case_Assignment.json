@@ -1,0 +1,139 @@
+#Trigger when a new assigned case email arrives
+{
+  "type": "OpenApiConnectionNotification",
+  "inputs": {
+    "parameters": {
+      "from": "<bot email>",
+      "subjectFilter": "<email subject>",
+      "folderPath": "<inbox folder>"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+      "connection": "shared_office365",
+      "operationId": "OnNewEmailV3"
+    }
+  },
+  "splitOn": "@triggerOutputs()?['body/value']",
+  "metadata": {
+    "<metadata>"
+  }
+}
+
+#Convert email HTML to text
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "Content": "<p class=\"editor-paragraph\">@{triggerOutputs()?['body/body']}</p>"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_conversionservice",
+      "connection": "shared_conversionservice",
+      "operationId": "HtmlToText"
+    }
+  },
+  "runAfter": {}
+}
+
+#Collect Ticket ID
+{
+  "type": "Compose",
+  "inputs": "@trim(first(split(last(split(triggerOutputs()?['body/subject'], '<splitter> ')),' ')))",
+  "runAfter": {
+    "Html_to_text": [
+      "Succeeded"
+    ]
+  }
+}
+
+#Collect User
+{
+  "type": "Compose",
+  "inputs": "@trim(last(split(triggerOutputs()?['body/subject'], ' <splitter> ')))",
+  "runAfter": {
+    "Compose_CaseID": [
+      "Succeeded"
+    ]
+  },
+  "inputs": "@concat(outputs('Compose_Engineer'),'<domain>')",
+  "runAfter": {
+    "Compose_Engineer": [
+      "Succeeded"
+    ]
+  }
+}
+
+#List all current backlog records
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "source": "<source location>",
+      "drive": "<drive name>",
+      "file": "<sheet name>",
+      "table": "<table name>"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+      "connection": "shared_excelonlinebusiness",
+      "operationId": "GetItems"
+    }
+  }
+}
+
+#Filter matching Case ID
+{
+  "type": "Query",
+  "inputs": {
+    "from": "@outputs('List_rows_present_in_a_table')?['body/value']",
+    "where": "@equals(trim(string(item()?['Case ID'])),trim(string(outputs('Compose_CaseID'))))"
+  },
+  "runAfter": {
+    "List_rows_present_in_a_table": [
+      "Succeeded"
+    ]
+  }
+}
+
+#Logic for adding non-exsisting Case ID
+{
+  "type": "If",
+  "expression": {
+    "and": [
+      {
+        "greater": [
+          "@length(body('Filter_array'))",
+          0
+        ]
+      }
+    ]
+  },
+  "actions": {},
+  "else": {
+    "actions": {
+      "Add_a_row_into_a_table": {
+        "type": "OpenApiConnection",
+        "inputs": {
+          "parameters": {
+            "source": "<source location>",
+            "drive": "<drive name>",
+            "file": "<sheet name>",
+            "table": "<table name>",
+            "item/Case ID": "@outputs('Compose_CaseID')",
+            "item/Case Age": "0"
+          },
+          "host": {
+            "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+            "connection": "shared_excelonlinebusiness",
+            "operationId": "AddRowV2"
+          }
+        }
+      }
+    }
+  },
+  "runAfter": {
+    "Filter_array": [
+      "Succeeded"
+    ]
+  }
+}

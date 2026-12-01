@@ -1,0 +1,154 @@
+#Trigger the review form
+{
+  "type": "OpenApiConnectionWebhook",
+  "inputs": {
+    "parameters": {
+      "form_id": "v4j5cvGGr0GRqy180BHbR2k4hHUjf4NJte2_eSltu4VUMUxGWlEzUDZYNzVNUE85QVNWTkRYUzNVVy4u"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_microsoftforms",
+      "connection": "shared_microsoftforms-1",
+      "operationId": "CreateFormWebhook"
+    }
+  },
+  "splitOn": "@triggerOutputs()?['body/value']"
+}
+
+#Get response details
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "form_id": "v4j5cvGGr0GRqy180BHbR2k4hHUjf4NJte2_eSltu4VUMUxGWlEzUDZYNzVNUE85QVNWTkRYUzNVVy4u",
+      "response_id": "@triggerOutputs()?['body/resourceData/responseId']"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_microsoftforms",
+      "connection": "shared_microsoftforms-1",
+      "operationId": "GetFormResponseById"
+    }
+  },
+  "runAfter": {}
+}
+
+#List all current backlog records
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "source": "<source location>",
+      "drive": "<drive name>",
+      "file": "<sheet name>",
+      "table": "<table name>"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+      "connection": "shared_excelonlinebusiness",
+      "operationId": "GetItems"
+    }
+  }
+}
+
+#Filter matching Case ID
+{
+  "type": "Query",
+  "inputs": {
+    "from": "@outputs('List_rows_present_in_a_table')?['body/value']",
+    "where": "@equals(trim(string(item()?['Case ID'])),trim(string(outputs('Compose_CaseID'))))"
+  },
+  "runAfter": {
+    "List_rows_present_in_a_table": [
+      "Succeeded"
+    ]
+  }
+}
+
+#Logic: update record for the one esxisting, add new record for non-exsisting one
+{
+  "type": "If",
+  "expression": {
+    "and": [
+      {
+        "greater": [
+          "@length(body('Filter_array'))",
+          0
+        ]
+      }
+    ]
+  },
+  "actions": {
+    "Update_a_row": {
+      "type": "OpenApiConnection",
+      "inputs": {
+        "parameters": {
+          "source": "<source location>",
+          "drive": "<drive name>",
+          "file": "<sheet name>",
+          "table": "<table name>",
+          "idColumn": "Case ID",
+          "id": "@outputs('Get_response_details')?['body/response']",
+          "item/Case owner": "@outputs('Get_response_details')?['body/response']",
+          "item/Service level": "@outputs('Get_response_details')?['body/response']",
+          "item/Review Date": "@outputs('Get_response_details')?['body/submitDate']",
+          "item/Backlog > 30 days": "@outputs('Get_response_details')?['body/response']",
+          "item/Case Age": "@outputs('Get_response_details')?['body/response']",
+          "item/Issue": "@outputs('Get_response_details')?['body/response']",
+          "item/Current Status": "@outputs('Get_response_details')?['body/response']",
+          "item/Technical Review": "@outputs('Get_response_details')?['body/response']",
+          "item/Process Review": "@outputs('Get_response_details')?['body/response']",
+          "item/Risk Level": "@outputs('Get_response_details')?['body/response']",
+          "item/Potential to close this week": "@outputs('Get_response_details')?['body/response']",
+          "item/Reviewer": "@outputs('Get_response_details')?['body/responder']"
+        },
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+          "connection": "shared_excelonlinebusiness",
+          "operationId": "PatchItem"
+        }
+      },
+      "metadata": {
+        "<sheet file>",
+        "tableId": "<backlog table>"
+      }
+    }
+  },
+  "else": {
+    "actions": {
+      "Add_a_row_into_a_table": {
+        "type": "OpenApiConnection",
+        "inputs": {
+          "parameters": {
+                "source": "<source location>",
+                "drive": "<drive name>",
+                "file": "<sheet name>",
+                "table": "<table name>",
+                "idColumn": "Case ID",
+                "id": "@outputs('Get_response_details')?['body/response']",
+                "item/Case owner": "@outputs('Get_response_details')?['body/response']",
+                "item/Service level": "@outputs('Get_response_details')?['body/response']",
+                "item/Review Date": "@outputs('Get_response_details')?['body/submitDate']",
+                "item/Backlog > 30 days": "@outputs('Get_response_details')?['body/response']",
+                "item/Case Age": "@outputs('Get_response_details')?['body/response']",
+                "item/Issue": "@outputs('Get_response_details')?['body/response']",
+                "item/Current Status": "@outputs('Get_response_details')?['body/response']",
+                "item/Technical Review": "@outputs('Get_response_details')?['body/response']",
+                "item/Process Review": "@outputs('Get_response_details')?['body/response']",
+                "item/Risk Level": "@outputs('Get_response_details')?['body/response']",
+                "item/Potential to close this week": "@outputs('Get_response_details')?['body/response']",
+                "item/Reviewer": "@outputs('Get_response_details')?['body/responder']"
+          },
+          "host": {
+            "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+            "connection": "shared_excelonlinebusiness",
+            "operationId": "AddRowV2"
+          }
+        }
+      }
+    }
+  },
+  "runAfter": {
+    "Filter_array": [
+      "Succeeded"
+    ]
+  }
+}

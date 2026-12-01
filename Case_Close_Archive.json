@@ -1,0 +1,164 @@
+#Trigger when a new assigned case email arrives
+{
+  "type": "OpenApiConnectionNotification",
+  "inputs": {
+    "parameters": {
+      "from": "<bot email>",
+      "subjectFilter": "<email subject>",
+      "folderPath": "<inbox folder>"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+      "connection": "shared_office365",
+      "operationId": "OnNewEmailV3"
+    }
+  },
+  "splitOn": "@triggerOutputs()?['body/value']",
+  "metadata": {
+    "<metadata>"
+  }
+}
+ 
+#Collect Ticket ID
+{
+  "type": "Compose",
+  "inputs": "@trim(last(split(triggerOutputs()?['body/subject'],'|')))",
+  "runAfter": {}
+}
+ 
+#List all current backlog records
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "source": "<source location>",
+      "drive": "<drive name>",
+      "file": "<sheet name>",
+      "table": "<table name>"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+      "connection": "shared_excelonlinebusiness",
+      "operationId": "GetItems"
+    }
+  }
+}
+ 
+#Filter matching Case ID
+{
+  "type": "Query",
+  "inputs": {
+    "from": "@outputs('List_rows_present_in_a_table')?['body/value']",
+    "where": "@equals(trim(string(item()?['Case ID'])),trim(string(outputs('Compose'))))"
+  },
+  "runAfter": {
+    "List_rows_present_in_a_table": [
+      "Succeeded"
+    ]
+  }
+}
+ 
+#Logic for removing and archiving
+{
+  "type": "If",
+  "expression": {
+    "and": [
+      {
+        "greater": [
+          "@length(body('Filter_array'))",
+          0
+        ]
+      }
+    ]
+  },
+  "actions": {
+    "Get_a_row_1": {
+      "type": "OpenApiConnection",
+      "inputs": {
+        "parameters": {
+          "source": "<source location>",
+          "drive": "<drive name>",
+          "file": "<sheet name>",
+          "table": "<table name>",
+          "idColumn": "Case ID",
+          "id": "@outputs('Compose')"
+        },
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+          "connection": "shared_excelonlinebusiness",
+          "operationId": "GetItem"
+        }
+      }
+    },
+    "Add_a_row_into_a_table_1": {
+      "type": "OpenApiConnection",
+      "inputs": {
+        "parameters": {
+          "source": "<source location>",
+          "drive": "<drive name>",
+          "file": "<sheet name>",
+          "table": "<table name>",
+          "item/Case ID": "@outputs('Get_a_row_1')?['body/Case ID']",
+          "item/Case owner": "@outputs('Get_a_row_1')?['body/Case owner']",
+          "item/Service level": "@outputs('Get_a_row_1')?['body/Service level']",
+          "item/Review Date": "@outputs('Get_a_row_1')?['body/Review Date']",
+          "item/Backlog > 30 days": "@outputs('Get_a_row_1')?['body/Backlog > 30 days']",
+          "item/Case Age": "@outputs('Get_a_row_1')?['body/Case Age']",
+          "item/Issue": "@outputs('Get_a_row_1')?['body/Issue']",
+          "item/Current Status": "@outputs('Get_a_row_1')?['body/Current Status']",
+          "item/Technical Review": "@outputs('Get_a_row_1')?['body/Technical Review']",
+          "item/Process Review": "@outputs('Get_a_row_1')?['body/Process Review']",
+          "item/Risk Level": "@outputs('Get_a_row_1')?['body/Risk Level']",
+          "item/Potential to close this week": "@outputs('Get_a_row_1')?['body/Potential to close this week']",
+          "item/Reviewer": "@outputs('Get_a_row_1')?['body/Reviewer']",
+          "item/Pre-closure date": "@triggerOutputs()?['body/receivedDateTime']"
+        },
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+          "connection": "shared_excelonlinebusiness",
+          "operationId": "AddRowV2"
+        }
+      },
+      "runAfter": {
+        "Get_a_row_1": [
+          "Succeeded"
+        ]
+      }
+    },
+    "Delete_a_row": {
+      "type": "OpenApiConnection",
+      "inputs": {
+        "parameters": {
+          "source": "<source location>",
+          "drive": "<drive name>",
+          "file": "<sheet name>",
+          "table": "<table name>",
+          "idColumn": "Case ID",
+          "id": "@outputs('Compose')"
+        },
+        "host": {
+          "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+          "connection": "shared_excelonlinebusiness",
+          "operationId": "DeleteItem"
+        }
+      },
+      "runAfter": {
+        "Add_a_row_into_a_table_1": [
+          "Succeeded"
+        ],
+        "Get_a_row_1": [
+          "Succeeded"
+        ]
+      }
+    }
+  },
+  "else": {
+    "actions": {}
+  },
+  "runAfter": {
+    "Filter_array": [
+      "Succeeded"
+    ]
+  }
+}
+ 
