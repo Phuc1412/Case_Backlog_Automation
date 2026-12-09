@@ -60,10 +60,33 @@
   }
 }
 
+#List all updated backlog records
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "source": "<source location>",
+      "drive": "<drive name>",
+      "file": "<sheet name>",
+      "table": "<table name>",
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+      "connection": "shared_excelonlinebusiness",
+      "operationId": "GetItems"
+    }
+  },
+  "runAfter": {
+    "For_each": [
+      "Succeeded"
+    ]    
+  }
+}
+
 #Send out reminder over email after 7 days from the last review
 {
   "type": "Foreach",
-  "foreach": "@outputs('List_rows_present_in_a_table')?['body/value']",
+  "foreach": "@outputs('List_rows_present_in_a_table_1')?['body/value']",
   "actions": {
     "Condition": {
       "type": "If",
@@ -71,27 +94,45 @@
         "and": [
           {
             "equals": [
-              "@formatDateTime(addDays('1899-12-30',int(first(split(string(item()?['Review Date']), '.')))),'yyyy-MM-dd')",
-              "@formatDateTime(addDays(addHours(utcNow(), 7), -7), 'yyyy-MM-dd')"
+              "@empty(items('For_each_1')?['Review Date'])",
+              false
             ]
           }
         ]
-      },
+      }, #Condition to exclude empy Review date
       "actions": {
-        "Send_an_email_(V2)": {
-          "type": "OpenApiConnection",
-          "inputs": {
-            "parameters": {
-              "emailMessage/To": "<reviewer email>",
-              "emailMessage/Subject": "Case Review Reminder | @{items('Apply_to_each')?['Case ID']}",
-              "emailMessage/Body": "<email body + review form>",
-              "emailMessage/Importance": "Normal"
-            },
-            "host": {
-              "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
-              "connection": "shared_office365",
-              "operationId": "SendEmailV2"
+        "Condition_1": {
+          "type": "If",
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@formatDateTime(addDays('1899-12-30',int(first(split(string(items('For_each_1')?['Review Date']), '.')))),'yyyy-MM-dd')",
+                  "@formatDateTime(addDays(addHours(utcNow(), 7), -7), 'yyyy-MM-dd')"
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "Send_an_email_(V2)_1": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "parameters": {
+                  "emailMessage/To": "<reviewer email>",
+                  "emailMessage/Subject": "Case Review Reminder | @{items('Apply_to_each')?['Case ID']}",
+                  "emailMessage/Body": "<email body + review form>",
+                  "emailMessage/Importance": "Normal"
+                },
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+                  "connection": "shared_office365",
+                  "operationId": "SendEmailV2"
+                }
+              }
             }
+          },
+          "else": {
+            "actions": {}
           }
         }
       },
@@ -101,7 +142,7 @@
     }
   },
   "runAfter": {
-    "For_each": [
+    "List_rows_present_in_a_table_1": [
       "Succeeded"
     ]
   }
