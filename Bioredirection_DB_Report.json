@@ -1,0 +1,228 @@
+#Scheduled trigger 4hrs
+{
+  "type": "Recurrence",
+  "recurrence": {
+    "frequency": "Hour",
+    "interval": 4,
+    "startTime": "<start time>",
+    "timeZone": "<time zone>"
+  }
+}
+
+#List report item
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "dataset": "<site name>",
+      "table": "<table name>"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+      "connection": "shared_sharepointonline",
+      "operationId": "GetItems"
+    }
+  },
+  "runAfter": {}
+}
+
+#List all current backlog records
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "source": "<source location>",
+      "drive": "<drive name>",
+      "file": "<sheet name>",
+      "table": "<table name>",
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+      "connection": "shared_excelonlinebusiness",
+      "operationId": "GetItems"
+    }
+  },
+  "runAfter": {
+    "Get_items": [
+      "Succeeded"
+    ]
+  }
+}
+
+#Reference Excel DB ID with Report ID, if Excel ID match Report ID, update the exsisting record, otherwise, create new record
+{
+  "type": "Foreach",
+  "foreach": "@outputs('List_rows_present_in_a_table')?['body/value']",
+  "actions": {
+    "Filter_array": {
+      "type": "Query",
+      "inputs": {
+        "from": "@outputs('Get_items')?['body/value']",
+        "where": "@equals(trim(string(item()?['CaseID'])),trim(string(items('List_Excel_compares_Lists')?['Case ID'])))"
+      }
+    },
+    "Condition": {
+      "type": "If",
+      "expression": {
+        "and": [
+          {
+            "greater": [
+              "@length(body('Filter_array'))",
+              0
+            ]
+          }
+        ]
+      },
+      "actions": {
+        "Update_item": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "parameters": {
+              "dataset": "<site name>",
+              "table": "<table name>",
+              "id": "@first(body('Filter_array'))?['ID']", #Got the item ID
+              "item/CaseID": "@items('List_Excel_compares_Lists')?['Case ID']",
+              "item/CaseOwner": "@items('List_Excel_compares_Lists')?['Case owner']",
+              "item/ServiceLevel": "@items('List_Excel_compares_Lists')?['Service level']",
+              "item/ReviewDate": "@if(empty(items('List_Excel_compares_Lists')?['Review Date']),'',addDays('1899-12-30',int(first(split(string(items('List_Excel_compares_Lists')?['Review Date']), '.'))),'dd-MM-yyyy'))",
+              "item/Backlog30days": "@items('List_Excel_compares_Lists')?['Backlog > 30 days']",
+              "item/CaseAge": "@items('List_Excel_compares_Lists')?['Case Age']",
+              "item/Issue": "@items('List_Excel_compares_Lists')?['Issue']",
+              "item/CurrentStatus": "@items('List_Excel_compares_Lists')?['Current Status']",
+              "item/TechnicalReview": "@items('List_Excel_compares_Lists')?['Technical Review']",
+              "item/ProcessReview": "@items('List_Excel_compares_Lists')?['Process Review']",
+              "item/RiskLevel": "@items('List_Excel_compares_Lists')?['Risk Level']",
+              "item/Potentialtoclosethisweek": "@items('List_Excel_compares_Lists')?['Potential to close this week']",
+              "item/Reviewer": "@items('List_Excel_compares_Lists')?['Reviewer']"
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connection": "shared_sharepointonline",
+              "operationId": "PatchItem"
+            }
+          }
+        }
+      },
+      "else": {
+        "actions": {
+          "Create_item": {
+            "type": "OpenApiConnection",
+            "inputs": {
+              "parameters": {
+                "dataset": "<site name>",
+                "table": "<table name>",
+                "item/CaseID": "@items('List_Excel_compares_Lists')?['Case ID']",
+                "item/CaseOwner": "@items('List_Excel_compares_Lists')?['Case owner']",
+                "item/ServiceLevel": "@items('List_Excel_compares_Lists')?['Service level']",
+                "item/ReviewDate": "@if(empty(items('List_Excel_compares_Lists')?['Review Date']),'',addDays('1899-12-30',int(first(split(string(items('List_Excel_compares_Lists')?['Review Date']), '.'))),'dd-MM-yyyy'))",
+                "item/Backlog30days": "@items('List_Excel_compares_Lists')?['Backlog > 30 days']",
+                "item/CaseAge": "@items('List_Excel_compares_Lists')?['Case Age']",
+                "item/Issue": "@items('List_Excel_compares_Lists')?['Issue']",
+                "item/CurrentStatus": "@items('List_Excel_compares_Lists')?['Current Status']",
+                "item/TechnicalReview": "@items('List_Excel_compares_Lists')?['Technical Review']",
+                "item/ProcessReview": "@items('List_Excel_compares_Lists')?['Process Review']",
+                "item/RiskLevel": "@items('List_Excel_compares_Lists')?['Risk Level']",
+                "item/Potentialtoclosethisweek": "@items('List_Excel_compares_Lists')?['Potential to close this week']",
+                "item/Reviewer": "@items('List_Excel_compares_Lists')?['Reviewer']"
+              },
+              "host": {
+                "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                "connection": "shared_sharepointonline",
+                "operationId": "PostItem"
+              }
+            }
+          }
+        }
+      },
+      "runAfter": {
+        "Filter_array": [
+          "Succeeded"
+        ]
+      }
+    }
+  },
+  "runAfter": {
+    "List_rows_present_in_a_table": [
+      "Succeeded"
+    ]
+  }
+}
+
+#Get the Report items again only after the above ref process completed
+{
+  "type": "OpenApiConnection",
+  "inputs": {
+    "parameters": {
+      "dataset": "<site name>",
+      "table": "<table name>"
+    },
+    "host": {
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+      "connection": "shared_sharepointonline",
+      "operationId": "GetItems"
+    }
+  },
+  "runAfter": {
+    "List_Excel_compares_Lists": [
+      "Succeeded"
+    ]
+  }
+}
+
+#Reference Report ID with Excel DB ID, if If Report ID missmatch with Excel DB ID, delete the record, otherwise, do nothing
+{
+  "type": "Foreach",
+  "foreach": "@outputs('Get_items_1')?['body/value']",
+  "actions": {
+    "Filter_array_1": {
+      "type": "Query",
+      "inputs": {
+        "from": "@outputs('List_rows_present_in_a_table')?['body/value']",
+        "where": "@equals(trim(string(item()?['Case ID'])),trim(string(items('List_Lists_compares_Excel')?['CaseID'])))"
+      }
+    },
+    "Condition_1": {
+      "type": "If",
+      "expression": {
+        "and": [
+          {
+            "greater": [
+              "@length(body('Filter_array_1'))",
+              0
+            ]
+          }
+        ]
+      },
+      "actions": {},
+      "else": {
+        "actions": {
+          "Delete_item": {
+            "type": "OpenApiConnection",
+            "inputs": {
+              "parameters": {
+                "dataset": "<site name>",
+                "table": "<table name>",
+                "id": "@items('List_Lists_compares_Excel')?['ID']"
+              },
+              "host": {
+                "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                "connection": "shared_sharepointonline",
+                "operationId": "DeleteItem"
+              }
+            }
+          }
+        }
+      },
+      "runAfter": {
+        "Filter_array_1": [
+          "Succeeded"
+        ]
+      }
+    }
+  },
+  "runAfter": {
+    "Get_items_1": [
+      "Succeeded"
+    ]
+  }
+}

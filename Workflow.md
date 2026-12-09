@@ -31,3 +31,12 @@
     . List all current backlog records
     . Filter matching Case ID from email and backlog sheet
     . Logic for removing closed Case ID: If the ID is esxist, remove from backlog and move to archive. Else do noting
+
+5. Sync Excel DB to MS list report
+- Trigger: Scheduled task per 4hrs
+- Flow:
+    . Get all Report items
+    . List all current backlog records
+    . First loop: Reference each Excel DB ID with Report ID, if Excel ID match Report ID, update the exsisting record, otherwise, create new record
+    . Get all Report items again only after the first loop completed
+    . Second loop: Reference each Report ID with Excel DB ID, if If Report ID missmatch with Excel DB ID, delete the record, otherwise, do nothing
